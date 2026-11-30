@@ -467,7 +467,7 @@ gantt
 
 - Está implementado en `frontend/` con HTML5, CSS3 y JavaScript Vanilla; Vite se usa para desarrollo y empaquetado, y Nginx sirve el resultado estático con fallback a `index.html`.
 - La navegación es por hash (`#inicio`, `#catalogo`, `#comunidad`, etc.) y las vistas se renderizan sobre un contenedor único. El estado de sesión vive en memoria y el JWT en `localStorage`.
-- Consume la API REST por HTTPS con `Authorization: Bearer`; la URL base se configura en `frontend/config.js` mediante `VITE_API_URL`, con valores distintos para desarrollo y producción.
+- Consume la API REST por HTTPS con `Authorization: Bearer`; la URL base se configura en `frontend/js/config.js` mediante `VITE_API_URL`, con valores distintos para desarrollo y producción.
 - Es responsive (escritorio, tableta y móvil), usa un sistema visual propio y no depende de un framework de interfaz ni de un gestor de estado externo.
 - Se despliega como imagen Docker independiente de la API, lo que permite actualizar el cliente sin reconstruir el backend.
 
@@ -510,7 +510,7 @@ La arquitectura de clientes se apoya en tres principios: **una sola fuente de ve
 
 **Perfiles y administración.** `UsuarioService` construye el perfil con reseñas, hilos y anotaciones; el email solo se incluye para el propio usuario o un administrador. El panel de administración consume los endpoints de usuarios, libros, reseñas, anotaciones y foros para mostrar métricas y moderar contenidos.
 
-**Cliente SPA.** `frontend/src/app.js` contiene las vistas y la lógica de interacción. Se usan funciones de renderizado, delegación de eventos, `escapeHtml` para evitar inyección de HTML en los datos de la API y un enrutado por hash. Vite se usa solo para desarrollo y empaquetado; el resultado son tres recursos estáticos (`index.html`, CSS y JS) que Nginx sirve con fallback a `index.html`.
+**Cliente SPA.** `frontend/js/app.js` contiene las vistas y la lógica de interacción. Se usan funciones de renderizado, delegación de eventos, `escapeHtml` para evitar inyección de HTML en los datos de la API y un enrutado por hash. Vite se usa solo para desarrollo y empaquetado; el resultado son tres recursos estáticos (`index.html`, CSS y JS) que Nginx sirve con fallback a `index.html`.
 
 ### 4.2. Seguridad
 
@@ -561,7 +561,7 @@ Como mejora futura se propone volver a cookie `HttpOnly` + CSRF bien sincronizad
 
 ### 4.3. Pruebas unitarias y de integración
 
-La suite se ejecuta con `./mvnw test` sobre H2 en modo MySQL. Resultado de la última ejecución (30/11/2026): **23 pruebas, 0 fallos, 0 errores, 0 omitidas**.
+La suite se ejecuta con `./mvnw test` sobre H2 en modo MySQL. Resultado de la última ejecución (30/11/2026): **27 pruebas, 0 fallos, 0 errores, 0 omitidas**.
 
 | Código | Qué se prueba | Resultado esperado | Resultado obtenido |
 |---|---|---|---|
@@ -578,6 +578,10 @@ La suite se ejecuta con `./mvnw test` sobre H2 en modo MySQL. Resultado de la ú
 | P11 | Servicio de usuarios (`UsuarioServiceTest`) | Búsqueda, perfil y actualización | Correcto |
 | P12 | Carga del contexto Spring (`LibrrariumApplicationTests`) | Contexto sin errores | Correcto |
 | P13 | Preflight CORS con `Origin` y `Authorization` | 200 y cabeceras CORS | Correcto |
+| P14 | `ManejoErrores` devuelve 401 con `timestamp/status/error/message/path` | JSON estándar | Correcto |
+| P15 | `ManejoErrores` devuelve 403 con el mismo formato | JSON estándar | Correcto |
+| P16 | `ManejoErrores` devuelve 404 con el mismo formato | JSON estándar | Correcto |
+| P17 | `ManejoErrores` devuelve 400 con el mismo formato | JSON estándar | Correcto |
 
 **Pruebas manuales y de interfaz:**
 
@@ -609,7 +613,7 @@ La suite se ejecuta con `./mvnw test` sobre H2 en modo MySQL. Resultado de la ú
 
 ### 5.1. Documentación técnica
 
-- **Estructura del código:** `config`, `controller`, `dto`, `entity`, `exception`, `repository` y `service` en el backend; `frontend/` con `index.html`, `src/app.js`, `src/styles.css`, `config.js` y `nginx.conf`.
+- **Estructura del código:** `config`, `controller`, `dto`, `entity`, `exception`, `repository` y `service` en el backend; `frontend/` con `index.html`, `js/config.js`, `js/api.js`, `js/app.js`, `css/styles.css` y `nginx.conf`.
 - **Dependencias:** Spring Boot 4.1.2, Spring Data JPA, Spring Security, OAuth2 Resource Server, JJWT 0.11.5, springdoc 2.8.9, MySQL Connector/J, Lombok, Actuator, H2 (pruebas), Vite 6 y Nginx 1.27.
 - **Configuración:** `application.properties` documenta la URL de MySQL, la clave JWT, la caducidad, el puerto y los orígenes CORS. `.env.example` sirve de plantilla para Docker.
 - **API:** Swagger UI (`/swagger-ui/index.html`) y OpenAPI (`/v3/api-docs`). El README enumera los endpoints y las reglas de autorización.
@@ -736,7 +740,7 @@ curl -s http://localhost:8080/api/usuarios/me \
 
 LIBRARIUM cubre el ciclo completo de una aplicación web real: modelo de datos, API REST, seguridad, cliente SPA, integración externa, pruebas, contenedores y documentación. El resultado es una base funcional y comprensible, con una separación clara de responsabilidades y una API que puede ser consumida por otros clientes.
 
-Los puntos fuertes son la arquitectura desacoplada, la documentación OpenAPI, la autorización por rol y propiedad, la validación centralizada de errores y la experiencia de usuario coherente. La suite de 23 pruebas y el build del frontend permiten detectar regresiones básicas.
+Los puntos fuertes son la arquitectura desacoplada, la documentación OpenAPI, la autorización por rol y propiedad, la validación centralizada de errores y la experiencia de usuario coherente. La suite de 27 pruebas y el build del frontend permiten detectar regresiones básicas.
 
 Las limitaciones principales son la ausencia de verificación de email y recuperación de contraseña, la falta de revocación de tokens, el almacenamiento del JWT en `localStorage`, la ausencia de migraciones versionadas y la falta de pruebas E2E y de una auditoría formal de accesibilidad. Todas ellas están identificadas y priorizadas en el apartado 6.
 
@@ -752,7 +756,7 @@ Las limitaciones principales son la ausencia de verificación de email y recuper
 | SPA responsive sin framework | Sí | HTML/CSS/JS, Vite, Nginx; breakpoints 980/620. |
 | Integración con Open Library | Sí | Búsqueda e importación; fallback de portadas. |
 | Docker y despliegue separado | Sí | `Dockerfile`, `frontend/Dockerfile`, `docker-compose.prod.yml`. |
-| Pruebas automatizadas | Parcial | 23 pruebas backend; faltan E2E y pruebas de carga. |
+| Pruebas automatizadas | Parcial | 27 pruebas backend; faltan E2E y pruebas de carga. |
 | Verificación de email / recuperación de contraseña | No | Pendiente en la hoja de ruta. |
 | Revocación de JWT / refresh tokens | No | Pendiente; se documenta el riesgo. |
 | Eliminación/exportación de cuenta (RGPD) | Parcial | El usuario puede borrar contenido; la cuenta completa requiere solicitud. |
@@ -774,7 +778,7 @@ Las limitaciones principales son la ausencia de verificación de email y recuper
 
 | Herramienta | Uso | Parte del proyecto | Revisión / adaptación realizada |
 |---|---|---|---|
-| DeepSeek Harness (agente integrado en IntelliJ IDEA mediante `dsh-idea`) | Análisis del repositorio, diagnóstico del flujo CSRF, propuesta y aplicación de cambios, generación de pruebas y redacción de documentación técnica. | Seguridad y autenticación, branding LIBRARIUM, `docs/memoria.md`, README y pruebas. | El autor revisó cada cambio, ejecutó `./mvnw test` (23 pruebas) y `npm run build`, y contrastó el comportamiento con las pruebas de integración de la API. Las decisiones de producto y la redacción final fueron validadas por el autor. |
+| DeepSeek Harness (agente integrado en IntelliJ IDEA mediante `dsh-idea`) | Análisis del repositorio, diagnóstico del flujo CSRF, propuesta y aplicación de cambios, generación de pruebas y redacción de documentación técnica. | Seguridad y autenticación, branding LIBRARIUM, `docs/memoria.md`, README y pruebas. | El autor revisó cada cambio, ejecutó `./mvnw test` (27 pruebas) y `npm run build`, y contrastó el comportamiento con las pruebas de integración de la API. Las decisiones de producto y la redacción final fueron validadas por el autor. |
 
 No se han usado generadores de imágenes para el logotipo: se reutiliza el recurso SVG incluido en el repositorio. Las herramientas de IA se emplearon como asistencia; la responsabilidad sobre el código, los datos y la documentación es del autor.
 

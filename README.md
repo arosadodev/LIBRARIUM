@@ -41,9 +41,10 @@ src/main/java/ovh/emserv/librarium/
 
 frontend/
 ├── index.html      Shell de la SPA
-├── src/app.js      Vistas, sesión y llamadas a la API
-├── src/styles.css  Hoja de estilos
-├── config.js       URL base de la API
+├── js/config.js    URL base de la API
+├── js/api.js       Cliente HTTP, token y errores
+├── js/app.js       Vistas, sesión y llamadas a la API
+├── css/styles.css  Hoja de estilos
 ├── nginx.conf      Cabeceras de seguridad y fallback SPA
 └── dist/           Build de producción generado con Vite (ignorado por Git)
 ```

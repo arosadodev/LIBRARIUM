@@ -2,6 +2,7 @@ FROM docker.io/library/node:22-alpine AS build
 WORKDIR /w
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
+# Vite compila index.html, js/ y css/ en dist/.
 COPY frontend/ ./
 ARG VITE_API_URL=https://librarium-api.emserv.ovh
 ENV VITE_API_URL=${VITE_API_URL}

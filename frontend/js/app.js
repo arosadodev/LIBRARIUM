@@ -1,6 +1,6 @@
-import config from '../config.js'
+import { API_URL } from './config.js'
+import { request, storedToken, clearStoredToken, login, logout, currentSession } from './api.js'
 
-const API_URL = config.apiUrl.replace(/\/$/, '')
 const iconUrl = new URL('media/librarium-icon.svg', document.baseURI).href
 const fallbackCover = iconUrl
 const app = document.querySelector('#app')
@@ -9,7 +9,6 @@ let books = []
 let currentBook = null
 let currentProfile = null
 let currentPage = 'inicio'
-const TOKEN_KEY = 'librarium_token'
 let sessionUser = null
 let sessionRole = null
 let sessionExpiredNoticeShown = false
@@ -18,53 +17,6 @@ let editingAnnotationId = null
 const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
 }[character]))
-
-async function request(path, options = {}) {
-  const method = (options.method || 'GET').toUpperCase()
-  const isPublicAuth = path === '/api/auth/login' || path === '/api/auth/register'
-  const token = isPublicAuth ? null : storedToken()
-  const headers = {
-    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers
-  }
-  let response
-  try {
-    response = await fetch(`${API_URL}${path}`, { ...options, method, headers })
-  } catch {
-    throw new Error('No se puede conectar con la API. Comprueba tu conexión e inténtalo de nuevo.')
-  }
-  const responseText = response.status === 204 ? '' : await response.text()
-  let responseBody = null
-  if (responseText.trim()) {
-    try { responseBody = JSON.parse(responseText) } catch { responseBody = responseText }
-  }
-  if (response.status === 401 && !isPublicAuth) {
-    expireSession()
-  }
-  if (!response.ok) {
-    const bodyMessage = responseBody && typeof responseBody === 'object'
-      ? responseBody.message || responseBody.error
-      : typeof responseBody === 'string' && !/^\s*</.test(responseBody) ? responseBody : null
-    const fallbackMessage = response.status === 405
-      ? `El servidor rechazó ${method} ${path} (405). Comprueba que librarium-api.emserv.ovh apunta al contenedor Spring Boot y que el proxy permite este método HTTP.`
-      : /^\s*</.test(responseText)
-      ? `La API respondió con el estado ${response.status}, pero devolvió una página HTML. Comprueba que el backend y el frontend estén desplegados en sus versiones compatibles.`
-      : `La API respondió con el estado ${response.status} y no devolvió un error JSON válido.`
-    const requestError = new Error(bodyMessage || fallbackMessage)
-    requestError.status = response.status
-    throw requestError
-  }
-  return responseBody
-}
-
-function storedToken() {
-  try { return localStorage.getItem(TOKEN_KEY) } catch { return null }
-}
-
-function saveToken(token) {
-  try { localStorage.setItem(TOKEN_KEY, token) } catch {}
-}
 
 // Open Library can return an ID whose image is missing. Replace broken cover
 // requests with the local mark so search results remain usable.
@@ -78,18 +30,11 @@ document.addEventListener('error', (event) => {
 function clearStoredUser() {
   sessionUser = null
   sessionRole = null
-  try {
-    localStorage.removeItem(TOKEN_KEY)
-    localStorage.removeItem('librarium_username')
-    localStorage.removeItem('librarium_role')
-    sessionStorage.removeItem(TOKEN_KEY)
-    sessionStorage.removeItem('librarium_username')
-    sessionStorage.removeItem('librarium_role')
-  } catch {}
+  clearStoredToken()
 }
 
-function expireSession() {
-  const hadSession = Boolean(storedToken() || sessionUser)
+function expireSession(event) {
+  const hadSession = Boolean(event?.detail?.hadToken || sessionUser)
   clearStoredUser()
   updateAuthButton()
   updateNav()
@@ -100,6 +45,8 @@ function expireSession() {
     window.setTimeout(() => { sessionExpiredNoticeShown = false }, 5000)
   }
 }
+
+window.addEventListener('sesion-caducada', expireSession)
 
 function clearLegacySessionMetadata() {
   try {
@@ -684,11 +631,10 @@ function showAuth(mode = 'login') {
         showToast('Cuenta creada. Ahora inicia sesión.')
         showAuth('login')
       } else {
-        const result = await request('/api/auth/login', { method: 'POST', body: JSON.stringify(data) })
-        if (!result || typeof result !== 'object' || !result.token || !result.username || !result.rol) {
-          throw new Error('La API no devolvió un token de inicio de sesión válido. Comprueba que el backend y el frontend estén desplegados en versiones compatibles.')
+        const result = await login(data)
+        if (!result || typeof result !== 'object' || !result.username || !result.rol) {
+          throw new Error('La API no devolvió una respuesta de inicio de sesión válida. Comprueba que el backend y el frontend estén desplegados en versiones compatibles.')
         }
-        saveToken(result.token)
         sessionUser = result.username
         sessionRole = result.rol
         sessionExpiredNoticeShown = false
@@ -722,6 +668,7 @@ function updateAuthButton() {
       : `♙ <span>${escapeHtml(username || 'Salir')}</span>`
     button.onclick = () => {
       // La API es stateless: cerrar sesión consiste en descartar el JWT del navegador.
+      logout()
       clearStoredUser()
       sessionExpiredNoticeShown = false
       updateAuthButton()
@@ -1114,7 +1061,7 @@ async function initializeApp() {
   clearLegacySessionMetadata()
   if (storedToken()) {
     try {
-      const session = await request('/api/auth/session')
+      const session = await currentSession()
       sessionUser = session.username
       sessionRole = session.rol
     } catch (error) {

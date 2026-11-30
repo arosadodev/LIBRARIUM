@@ -2,6 +2,18 @@
 
 SPA estática con HTML5, CSS3 y JavaScript Vanilla. No necesita React ni otro framework. Vite se usa solo para desarrollo y para empaquetar los módulos en `dist/`.
 
+```text
+frontend/
+├── index.html
+├── js/
+│   ├── config.js   URL base de la API
+│   ├── api.js      cliente HTTP, token y errores
+│   └── app.js      vistas, eventos y arranque
+├── css/styles.css
+├── nginx.conf
+└── Dockerfile
+```
+
 ## Desarrollo
 
 ```bash
@@ -9,10 +21,10 @@ npm install
 npm run dev
 ```
 
-`config.js` usa `http://localhost:8080` en desarrollo. En producción el frontend y la API tienen orígenes separados; el build recibe la URL pública con `VITE_API_URL` (por ejemplo `https://librarium-api.emserv.ovh`). Si no se define en el build, se usa ese dominio como valor de producción predeterminado.
+`js/config.js` usa `http://localhost:8080` en desarrollo. En producción el frontend y la API tienen orígenes separados; el build recibe la URL pública con `VITE_API_URL` (por ejemplo `https://librarium-api.emserv.ovh`). Si no se define en el build, se usa ese dominio como valor de producción predeterminado.
 
 ```js
-apiUrl: import.meta.env?.VITE_API_URL
+export const API_URL = import.meta.env?.VITE_API_URL
 ```
 
 Para publicar como sitio estático:
@@ -29,14 +41,14 @@ El host `librarium-api.emserv.ovh` debe llegar al contenedor Spring Boot y acept
 
 ## Autenticación y sesión
 
-La API es stateless y usa **JWT Bearer**:
+La API es stateless y usa **JWT Bearer**. La lógica HTTP está separada en `frontend/js/api.js`:
 
 1. `POST /api/auth/login` devuelve `{ token, username, rol }`.
-2. El cliente guarda el token en `localStorage` bajo la clave `librarium_token` y lo envía en cada petición protegida: `Authorization: Bearer <token>`.
+2. `js/api.js` guarda el token en `localStorage` bajo la clave `librarium_token` y lo envía en cada petición protegida: `Authorization: Bearer <token>`.
 3. No se usan cookies de autenticación ni CSRF. El endpoint `/api/auth/csrf` ya no existe.
-4. Al arrancar, si hay token, se llama a `/api/auth/session` para restaurar el usuario y el rol. Si la API responde `401`, el token se elimina, se abre el modal de login y se muestra un aviso, sin bucles de reintento.
+4. Al arrancar, si hay token, se llama a `/api/auth/session` para restaurar el usuario y el rol. Si la API responde `401`, `api.js` limpia el token, emite el evento `sesion-caducada` y `js/app.js` abre el modal de login con un aviso, sin bucles de reintento.
 5. Un `403` no cierra la sesión: significa que el token es válido pero la cuenta no tiene permiso para esa operación.
-6. El cierre de sesión es local: se descarta el token. La API no conserva sesión que revocar; un token copiado seguiría siendo válido hasta su caducidad (24 h por defecto).
+6. El cierre de sesión es local: `api.js` descarta el token. La API no conserva sesión que revocar; un token copiado seguiría siendo válido hasta su caducidad (24 h por defecto).
 
 El token está expuesto a un eventual XSS por estar en `localStorage`. Es una decisión consciente para mantener la paridad con el proyecto de referencia. La mitigación actual es la CSP estricta de `nginx.conf`, la ausencia de scripts de terceros y la caducidad configurable en el backend. Si se endurece en el futuro, la alternativa es cookie `HttpOnly` + CSRF o access tokens de corta duración con refresh rotatorio.
 

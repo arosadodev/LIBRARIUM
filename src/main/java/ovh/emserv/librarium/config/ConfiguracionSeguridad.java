@@ -1,13 +1,10 @@
 package ovh.emserv.librarium.config;
 
 import ovh.emserv.librarium.service.ServicioJwt;
-import ovh.emserv.librarium.service.UsuarioDetallesService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.AuthenticationProvider;
-import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -40,11 +37,9 @@ import java.time.Instant;
 @EnableMethodSecurity
 public class ConfiguracionSeguridad {
     private final ServicioJwt servicioJwt;
-    private final UsuarioDetallesService usuarioDetallesService;
 
-    public ConfiguracionSeguridad(ServicioJwt servicioJwt, UsuarioDetallesService usuarioDetallesService) {
+    public ConfiguracionSeguridad(ServicioJwt servicioJwt) {
         this.servicioJwt = servicioJwt;
-        this.usuarioDetallesService = usuarioDetallesService;
     }
 
     @Bean
@@ -119,13 +114,6 @@ public class ConfiguracionSeguridad {
     @Bean
     public PasswordEncoder codificadorContrasena() {
         return new BCryptPasswordEncoder();
-    }
-
-    @Bean
-    public AuthenticationProvider proveedorAutenticacion() {
-        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(usuarioDetallesService);
-        authProvider.setPasswordEncoder(codificadorContrasena());
-        return authProvider;
     }
 
     @Bean

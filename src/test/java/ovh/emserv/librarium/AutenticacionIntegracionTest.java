@@ -63,7 +63,12 @@ class AutenticacionIntegracionTest {
                 .andExpect(jsonPath("$.usuario.username").value("lectorprueba"));
 
         mvc.perform(get("/api/usuarios/me"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("Unauthorized"))
+                .andExpect(jsonPath("$.message").value("Autenticación requerida"))
+                .andExpect(jsonPath("$.path").value("/api/usuarios/me"))
+                .andExpect(jsonPath("$.timestamp").exists());
 
         // Las reseñas son contenido público de la ficha del libro: no exigen token.
         mvc.perform(get("/api/resenas"))

@@ -4,6 +4,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -56,6 +58,18 @@ public class ManejoErrores {
     public ResponseEntity<ApiError> credenciales(CredencialesInvalidasException exception,
                                                    HttpServletRequest request) {
         return responder(HttpStatus.UNAUTHORIZED, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiError> autenticacion(AuthenticationException exception,
+                                                  HttpServletRequest request) {
+        return responder(HttpStatus.UNAUTHORIZED, "Autenticación requerida", request);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiError> accesoDenegadoSeguridad(AccessDeniedException exception,
+                                                            HttpServletRequest request) {
+        return responder(HttpStatus.FORBIDDEN, "No tienes permisos para acceder a este recurso", request);
     }
 
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
