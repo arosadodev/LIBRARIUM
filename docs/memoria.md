@@ -498,7 +498,7 @@ La arquitectura de clientes se apoya en tres principios: **una sola fuente de ve
 
 ### 4.1. Desarrollo de las funcionalidades
 
-**Autenticación y sesión.** El registro valida nick, email y contraseña; normaliza el email a minúsculas, comprueba duplicados y guarda el hash BCrypt. El login usa `AuthenticationManager` con `DaoAuthenticationProvider` y `UsuarioDetallesService`; si las credenciales son correctas, `ServicioJwt` genera el token con `sub` (nick), `roles`, emisor y caducidad. La respuesta incluye `token`, `username` y `rol`. El cliente guarda el token en `localStorage` y lo envía en `Authorization: Bearer`. Al recargar, `/api/auth/session` restaura la sesión; si el token ha caducado, el cliente lo borra y abre el login. El cierre de sesión es local porque la API no conserva estado que revocar.
+**Autenticación y sesión.** El registro valida nick, email y contraseña; normaliza el email a minúsculas, comprueba duplicados y guarda el hash BCrypt. El login usa `AuthenticationManager` con `DaoAuthenticationProvider` y `UsuarioDetallesService`; si las credenciales son correctas, `ServicioJwt` genera el token con `sub` (nick), `roles`, emisor y caducidad. La respuesta incluye `token`, `username` y `rol`. El cliente guarda el token en `localStorage` y lo envía en `Authorization: Bearer`. Al recargar, `/api/auth/session` restaura la sesión; si el token ha caducado, el cliente lo borra y abre el login. El cierre de sesión es local porque la API no conserva estado que revocar. La inicialización de roles (`DatosIniciales`) es idempotente: lee las variables `APP_INIT_*`, omite cuentas incompletas, no sobrescribe cuentas existentes y cifra la contraseña con BCrypt.
 
 **Catálogo y Open Library.** `LibroService` implementa listado, detalle y búsqueda local por título, autor o ISBN. `OpenLibraryService` consulta la API pública, normaliza los resultados y permite importar una obra al catálogo local con `open_library_key`, título, ISBN, autores y año. El frontend sustituye las portadas rotas por el logotipo local para que los resultados sigan siendo utilizables.
 
@@ -558,6 +558,16 @@ Como mejora futura se propone volver a cookie `HttpOnly` + CSRF bien sincronizad
 - Secretos en `.env` (ignorado por Git) y permisos restringidos en el servidor.
 - HTTPS en producción y cabeceras `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` y CSP en Nginx.
 - `fail2ban` sobre `/api/auth/` en el host de la API (infraestructura del servidor).
+
+**Gestión Zero-Leaks de secretos y usuarios iniciales.**
+
+La configuración sigue el principio de **no hardcodear secretos ni credenciales**:
+
+- `application.properties` usa `${JWT_SECRET}`, `${JWT_EXPIRATION}`, `${DB_URL}`, `${DB_USERNAME}` y `${DB_PASSWORD}`; solo la URL local de MySQL tiene un valor por defecto no sensible. Los nombres antiguos `LIBRARIUM_*` y `SPRING_DATASOURCE_*` se aceptan como compatibilidad temporal.
+- `.env.example` contiene únicamente marcadores ficticios (`CAMBIAR_POR_...`) y la lista completa de variables. `.env` está ignorado por Git; `.gitignore` bloquea además certificados (`*.pem`, `*.key`, `*.p12`, `*.jks`), logs, `tmp/` y `.cache/`.
+- `JPA_SHOW_SQL` es `false` por defecto para no filtrar SQL en los logs de producción; se puede activar en desarrollo.
+- `DatosIniciales` crea el administrador y el usuario de demostración solo si están definidas `APP_INIT_ADMIN_*` y `APP_INIT_USER_*`. Si falta un valor, omite esa cuenta y avisa; si el nick o el email ya existen, no sobrescribe rol, contraseña ni perfil. La contraseña se cifra con BCrypt, debe tener al menos 7 caracteres y nunca se imprime.
+- No se versionan correos reales, contraseñas, tokens ni claves. La rotación de `JWT_SECRET` invalida las sesiones y debe hacerse de forma coordinada.
 
 ### 4.3. Pruebas unitarias y de integración
 
@@ -657,7 +667,18 @@ export JWT_EXPIRATION=86400000
 export DB_URL="jdbc:mysql://localhost:3308/librarium_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
 export DB_USERNAME="librarium"
 export DB_PASSWORD="tu_contrasena"
+export CORS_ALLOWED_ORIGINS="http://localhost:5173,http://127.0.0.1:5173"
+export JPA_SHOW_SQL=false
+export JPA_DDL_AUTO=update
+export APP_INIT_ADMIN_USERNAME="admin"
+export APP_INIT_ADMIN_EMAIL="admin@example.invalid"
+export APP_INIT_ADMIN_PASSWORD="CAMBIAR_POR_CONTRASENA_LARGA_Y_UNICA"
+export APP_INIT_USER_USERNAME="lector"
+export APP_INIT_USER_EMAIL="lector@example.invalid"
+export APP_INIT_USER_PASSWORD="CAMBIAR_POR_CONTRASENA_LARGA_Y_UNICA"
 ```
+
+Las variables `APP_INIT_*` son opcionales: si no se definen, `DatosIniciales` no crea usuarios. No copies estos valores a Git ni los reutilices en producción.
 
 **Backend:**
 
@@ -667,6 +688,17 @@ export DB_PASSWORD="tu_contrasena"
 ```
 
 La API queda en `http://localhost:8080`; Swagger en `http://localhost:8080/swagger-ui/index.html`; salud en `/actuator/health`.
+
+Las comprobaciones HTTP están en `docs/comprobaciones.sh`. Requiere `curl`, `jq`, el backend arrancado y los usuarios iniciales configurados:
+
+```bash
+API_URL=http://localhost:8080 \
+ADMIN_USERNAME="$APP_INIT_ADMIN_USERNAME" ADMIN_PASSWORD="$APP_INIT_ADMIN_PASSWORD" \
+USER_USERNAME="$APP_INIT_USER_USERNAME" USER_PASSWORD="$APP_INIT_USER_PASSWORD" \
+./docs/comprobaciones.sh
+```
+
+Si faltan `USER_*`, el script omite el caso 403; si el catálogo está vacío, también lo omite.
 
 **Frontend:**
 

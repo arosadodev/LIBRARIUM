@@ -8,6 +8,8 @@ LIBRARIUM es una plataforma web de gestión literaria: catálogo de libros integ
 
 - [Memoria del proyecto](docs/memoria.md): introducción, análisis, arquitectura, implementación, pruebas y conclusiones.
 - [Guía de administración](admin.md): creación del primer administrador y permisos.
+- [AGENTS.md](AGENTS.md): arquitectura, convenciones, reglas de seguridad y comandos.
+- [Script de comprobaciones](docs/comprobaciones.sh): verificación HTTP con `curl` y `jq`.
 - Swagger UI: `/swagger-ui/index.html` con la API en ejecución.
 
 ## Estado actual
@@ -25,6 +27,18 @@ LIBRARIUM es una plataforma web de gestión literaria: catálogo de libros integ
 - Frontend y API se despliegan por separado: frontend en `librarium.emserv.ovh`, API en `librarium-api.emserv.ovh`. CORS solo permite el origen del frontend.
 - Se integra con la API pública de Open Library para buscar libros e importar datos mínimos al catálogo local (`open_library_key`, título, ISBN, autores y año).
 - La documentación interactiva OpenAPI/Swagger UI se expone en `/swagger-ui/index.html`.
+
+## Arquitectura por capas
+
+- **controller:** recibe HTTP, valida el DTO, delega en el servicio y devuelve `ResponseEntity` cuando el resultado lo exige.
+- **service:** concentra las reglas de negocio, la propiedad de recursos, el JWT y la integración con Open Library.
+- **repository:** interfaces Spring Data JPA; no hay SQL manual en los controladores.
+- **entity / dto:** entidades JPA y `record` de entrada/salida; nunca se expone el hash de contraseña.
+- **config:** seguridad stateless, CORS, OpenAPI y `DatosIniciales`.
+- **exception:** `ApiError` y `ManejoErrores` para 400/401/403/404/409/500.
+- **frontend:** `js/api.js` centraliza el transporte y `js/app.js` las vistas; Nginx sirve el `dist/` de Vite.
+
+El navegador solo habla con la API por HTTPS y `Authorization: Bearer`; la API habla con MySQL por JPA y con Open Library por HTTPS. El despliegue separa frontend, API y base de datos.
 
 ## Estructura principal del código
 
@@ -117,6 +131,33 @@ La colección completa, con parámetros y códigos de respuesta, está en Swagge
 
 No se deben versionar credenciales reales. La configuración local debe migrarse a variables de entorno o perfiles de Spring antes de publicar el proyecto.
 
+### Variables de entorno principales
+
+| Variable | Uso |
+|---|---|
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Conexión MySQL. La URL local tiene un valor por defecto no sensible. |
+| `JWT_SECRET` | Clave Base64 de al menos 32 bytes; obligatoria. |
+| `JWT_EXPIRATION` | Caducidad en milisegundos (24 h por defecto). |
+| `CORS_ALLOWED_ORIGINS` | Orígenes permitidos, separados por comas. |
+| `JPA_DDL_AUTO`, `JPA_SHOW_SQL` | Esquema (`update` en local, `validate` en producción) y SQL en logs. |
+| `APP_INIT_ADMIN_USERNAME`, `APP_INIT_ADMIN_EMAIL`, `APP_INIT_ADMIN_PASSWORD` | Administrador inicial opcional. |
+| `APP_INIT_USER_USERNAME`, `APP_INIT_USER_EMAIL`, `APP_INIT_USER_PASSWORD` | Usuario de demostración opcional. |
+| `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Servicio MySQL de Compose. |
+| `VITE_API_URL` | URL pública de la API en el build del frontend. |
+
+La plantilla completa y los valores ficticios están en `.env.example`.
+
+## Usuarios iniciales
+
+`DatosIniciales` crea las cuentas al arrancar solo si están definidas las variables `APP_INIT_*`:
+
+- Si falta cualquier valor de una cuenta, esa cuenta no se crea y se registra un aviso.
+- Si el nick o el email ya existen, no se modifica el rol, la contraseña ni el perfil.
+- La contraseña se cifra con BCrypt, debe tener al menos 7 caracteres y nunca se imprime.
+- No hay contraseñas por defecto en el código. Para el flujo manual, consulta [admin.md](admin.md).
+
+No copies credenciales reales a este README, a `.env.example` ni a los commits.
+
 Para Docker de producción, copia `.env.example` a `.env`, cambia todos los marcadores por valores aleatorios y conserva ese `.env` solo en el servidor con permisos restringidos (`chmod 600 .env`). Puedes generar contraseñas MySQL con `openssl rand -hex 32` y la clave JWT con `openssl rand -base64 48`. El `.env` está excluido de Git y de las imágenes; no lo regeneres en cada despliegue. En un volumen MySQL ya inicializado, cambiar `MYSQL_PASSWORD` en `.env` no cambia la contraseña guardada dentro de MySQL; hay que actualizar el usuario también en el servidor y reiniciar la API con el mismo valor.
 
 ### Imagen Docker del backend
@@ -142,6 +183,19 @@ Si una petición protegida devuelve `401`, el token no se ha enviado, ha caducad
 `mysql` debe ser el nombre o alias de red del contenedor MySQL. No se debe copiar `.env` dentro de la imagen ni publicar secretos en el repositorio.
 
 Para el despliegue de producción existe una guía operativa separada y privada, fuera del contenido público del repositorio. La carpeta `deploy/` está ignorada por Git para evitar publicar infraestructura, dominios internos o variables de operación.
+
+## Comprobaciones de la API
+
+El script `docs/comprobaciones.sh` valida salud, login, sesión, 401, 400, 404 y 403 de propiedad. Requiere `curl` y `jq`, el backend arrancado y usuarios iniciales configurados:
+
+```bash
+API_URL=http://localhost:8080 \
+ADMIN_USERNAME=... ADMIN_PASSWORD=... \
+USER_USERNAME=... USER_PASSWORD=... \
+./docs/comprobaciones.sh
+```
+
+Si no defines `USER_*`, el caso 403 se omite. Si el catálogo está vacío, también se omite porque no hay un libro sobre el que crear y limpiar la reseña de prueba. El script no contiene credenciales reales.
 
 ## Próximos bloques técnicos
 
