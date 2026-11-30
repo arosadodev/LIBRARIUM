@@ -9,46 +9,43 @@ let books = []
 let currentBook = null
 let currentProfile = null
 let currentPage = 'inicio'
-let csrfToken = null
-let csrfHeader = 'X-XSRF-TOKEN'
+const TOKEN_KEY = 'librarium_token'
 let sessionUser = null
 let sessionRole = null
+let sessionExpiredNoticeShown = false
 let editingAnnotationId = null
 
 const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
 }[character]))
 
-async function request(path, options = {}, csrfRetry = true) {
+async function request(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase()
-  const unsafeMethod = !['GET', 'HEAD', 'OPTIONS'].includes(method)
-  if (unsafeMethod && !csrfToken) await refreshCsrfToken()
+  const isPublicAuth = path === '/api/auth/login' || path === '/api/auth/register'
+  const token = isPublicAuth ? null : storedToken()
   const headers = {
     ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-    ...(unsafeMethod && csrfToken ? { [csrfHeader]: csrfToken } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers
   }
-  const response = await fetch(`${API_URL}${path}`, { ...options, method, headers, credentials: 'include' })
+  let response
+  try {
+    response = await fetch(`${API_URL}${path}`, { ...options, method, headers })
+  } catch {
+    throw new Error('No se puede conectar con la API. Comprueba tu conexión e inténtalo de nuevo.')
+  }
   const responseText = response.status === 204 ? '' : await response.text()
   let responseBody = null
   if (responseText.trim()) {
     try { responseBody = JSON.parse(responseText) } catch { responseBody = responseText }
   }
-  if (response.status === 401 && path !== '/api/auth/login') {
-    clearStoredUser()
-    updateAuthButton()
-    updateNav()
+  if (response.status === 401 && !isPublicAuth) {
+    expireSession()
   }
   if (!response.ok) {
     const bodyMessage = responseBody && typeof responseBody === 'object'
       ? responseBody.message || responseBody.error
       : typeof responseBody === 'string' && !/^\s*</.test(responseBody) ? responseBody : null
-    if (response.status === 403 && unsafeMethod && csrfRetry
-        && (path === '/api/auth/register' || path === '/api/auth/login' || /token de seguridad/i.test(bodyMessage || ''))) {
-      csrfToken = null
-      await refreshCsrfToken()
-      return request(path, options, false)
-    }
     const fallbackMessage = response.status === 405
       ? `El servidor rechazó ${method} ${path} (405). Comprueba que librarium-api.emserv.ovh apunta al contenedor Spring Boot y que el proxy permite este método HTTP.`
       : /^\s*</.test(responseText)
@@ -61,11 +58,12 @@ async function request(path, options = {}, csrfRetry = true) {
   return responseBody
 }
 
-async function refreshCsrfToken() {
-  const result = await request('/api/auth/csrf', { cache: 'no-store' })
-  csrfToken = result?.token || null
-  csrfHeader = result?.headerName || 'X-XSRF-TOKEN'
-  if (!csrfToken) throw new Error('La API no entregó el token de seguridad. Recarga la página e inténtalo de nuevo.')
+function storedToken() {
+  try { return localStorage.getItem(TOKEN_KEY) } catch { return null }
+}
+
+function saveToken(token) {
+  try { localStorage.setItem(TOKEN_KEY, token) } catch {}
 }
 
 // Open Library can return an ID whose image is missing. Replace broken cover
@@ -80,18 +78,38 @@ document.addEventListener('error', (event) => {
 function clearStoredUser() {
   sessionUser = null
   sessionRole = null
-  localStorage.removeItem('librarium_token')
-  localStorage.removeItem('librarium_username')
-  localStorage.removeItem('librarium_role')
+  try {
+    localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem('librarium_username')
+    localStorage.removeItem('librarium_role')
+    sessionStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem('librarium_username')
+    sessionStorage.removeItem('librarium_role')
+  } catch {}
+}
+
+function expireSession() {
+  const hadSession = Boolean(storedToken() || sessionUser)
+  clearStoredUser()
+  updateAuthButton()
+  updateNav()
+  if (hadSession && !sessionExpiredNoticeShown) {
+    sessionExpiredNoticeShown = true
+    if (modal.hidden) showAuth('login')
+    showToast('La sesión ha caducado. Inicia sesión de nuevo.')
+    window.setTimeout(() => { sessionExpiredNoticeShown = false }, 5000)
+  }
+}
+
+function clearLegacySessionMetadata() {
+  try {
+    localStorage.removeItem('librarium_username')
+    localStorage.removeItem('librarium_role')
+  } catch {}
 }
 
 function isLoggedIn() { return Boolean(sessionUser) }
 function isAdmin() { return isLoggedIn() && (sessionRole === 'ROLE_ADMIN' || sessionRole === 'ADMIN') }
-function clearLegacySession() {
-  const hadLegacyToken = Boolean(localStorage.getItem('librarium_token'))
-  if (hadLegacyToken) clearStoredUser()
-  return hadLegacyToken
-}
 function requireLogin() {
   if (!isLoggedIn()) {
     showAuth('login')
@@ -243,7 +261,7 @@ async function importExternalBook(book) {
   } catch (error) { showToast(error.message) }
 }
 function renderDiscover() {
-  app.innerHTML = `<section class="section page"><div class="page-intro"><p class="eyebrow">✦ Personas y lecturas</p><h1>Descubre tu próxima conversación</h1><p>Encuentra lectores por su nick y conoce sus opiniones, citas y blogs.</p></div><form class="external-search" id="user-search"><input name="q" placeholder="Buscar usuario por nick..."><button class="outline-button">Buscar lectores →</button></form><div class="section-heading discover-heading"><div><p class="eyebrow">Lectores de Librarium</p><h2>Perfiles para descubrir</h2></div></div><div id="user-results" class="user-grid"><p class="muted">Cargando lectores...</p></div><div class="section-heading discover-heading"><div><p class="eyebrow">Recomendaciones</p><h2>Lecturas para explorar</h2></div></div><div id="discover-books" class="book-grid"><p class="muted">Cargando recomendaciones...</p></div></section>`
+  app.innerHTML = `<section class="section page"><div class="page-intro"><p class="eyebrow">✦ Personas y lecturas</p><h1>Descubre tu próxima conversación</h1><p>Encuentra lectores por su nick y conoce sus opiniones, citas y blogs.</p></div><form class="external-search" id="user-search"><input name="q" placeholder="Buscar usuario por nick..."><button class="outline-button">Buscar lectores →</button></form><div class="section-heading discover-heading"><div><p class="eyebrow">Lectores de LIBRARIUM</p><h2>Perfiles para descubrir</h2></div></div><div id="user-results" class="user-grid"><p class="muted">Cargando lectores...</p></div><div class="section-heading discover-heading"><div><p class="eyebrow">Recomendaciones</p><h2>Lecturas para explorar</h2></div></div><div id="discover-books" class="book-grid"><p class="muted">Cargando recomendaciones...</p></div></section>`
   document.querySelector('#user-search').addEventListener('submit', searchUsers)
   loadUsers()
   loadBooks().then((items) => { const target = document.querySelector('#discover-books'); if (target) { target.innerHTML = bookGrid([...items].sort(() => Math.random() - .5).slice(0, 8)); bindBookActions() } })
@@ -285,7 +303,7 @@ async function renderProfile() {
 }
 async function renderMyProfile() {
   if (!isLoggedIn()) {
-    app.innerHTML = `<section class="section page"><div class="page-intro"><p class="eyebrow">Mi perfil</p><h1>Tu espacio en Librarium</h1><p>Consulta tus opiniones, blogs, citas y actualiza tus datos de usuario.</p></div><div class="empty"><h3>Inicia sesión para ver tu perfil</h3><p>Accede a tu cuenta para consultar tu actividad, tus lecturas y editar tus datos de perfil.</p><button class="primary-button" id="myprofile-login">Iniciar sesión →</button></div></section>`
+    app.innerHTML = `<section class="section page"><div class="page-intro"><p class="eyebrow">Mi perfil</p><h1>Tu espacio en LIBRARIUM</h1><p>Consulta tus opiniones, blogs, citas y actualiza tus datos de usuario.</p></div><div class="empty"><h3>Inicia sesión para ver tu perfil</h3><p>Accede a tu cuenta para consultar tu actividad, tus lecturas y editar tus datos de perfil.</p><button class="primary-button" id="myprofile-login">Iniciar sesión →</button></div></section>`
     document.querySelector('#myprofile-login').addEventListener('click', () => showAuth('login'))
     return
   }
@@ -326,7 +344,7 @@ async function renderProfileView(profile, isMine) {
         <p class="eyebrow">${isMine ? 'Mi perfil' : 'Perfil público'} ${adminBadgeHtml}</p>
         <h1>@${escapeHtml(name)}</h1>
         ${bio ? `<p class="profile-bio">${escapeHtml(bio)}</p>` : (isMine ? '<p class="profile-bio muted">Añade una descripción sobre ti para que otros lectores te conozcan.</p>' : '')}
-        <p class="profile-joined">Lector de Librarium desde ${escapeHtml(dateStr)}</p>
+        <p class="profile-joined">Lector de LIBRARIUM desde ${escapeHtml(dateStr)}</p>
         ${profile.usuario?.email ? `<p class="profile-joined">Correo de contacto: <a href="mailto:${escapeHtml(profile.usuario.email)}">${escapeHtml(profile.usuario.email)}</a></p>` : ''}
       </div>
     </div>
@@ -392,7 +410,7 @@ async function renderProfileView(profile, isMine) {
       <aside class="profile-aside">
         <section class="profile-section">
           <p class="eyebrow">Citas</p>
-          <h2>${isMine ? 'Mis citas y anotaciones' : 'Marginalia pública'}</h2>
+          <h2>${isMine ? 'Mis citas y anotaciones' : 'Anotaciones públicas'}</h2>
           <div class="profile-feed">
             ${annotations.length ? annotations.map(item => `
               <article class="annotation-card">
@@ -572,7 +590,7 @@ async function renderThread(id, threadTitle) {
 
 async function renderAnnotations() {
   editingAnnotationId = null
-  app.innerHTML = `<section class="section page"><div class="page-intro"><p class="eyebrow">✎ Marginalia</p><h1>Citas y anotaciones</h1><p>Guarda esas frases que quieres volver a encontrar, junto a tus análisis y referencias.</p></div><div class="annotation-layout"><div id="annotations" class="annotation-list"><p class="muted">Cargando anotaciones...</p></div><form id="annotation-form" class="panel-form"><h2 id="annotation-form-title">Hacer una cita</h2><select name="tipo"><option value="CITA">Cita</option><option value="ANALISIS">Análisis</option><option value="REFERENCIA">Referencia</option></select><select name="libroId" id="annotation-book" required><option value="">Selecciona un libro</option></select><div class="form-row"><input name="capituloNumero" type="number" min="0" placeholder="Capítulo"><input name="pagina" type="number" min="0" placeholder="Página"></div><textarea name="contenido" maxlength="10000" required placeholder="Escribe aquí la cita o tu nota..."></textarea><div class="form-row"><button class="primary-button" id="annotation-submit">Guardar anotación →</button><button class="outline-button" id="annotation-cancel" type="button" hidden>Cancelar edición</button></div></form></div></section>`
+  app.innerHTML = `<section class="section page"><div class="page-intro"><p class="eyebrow">✎ Anotaciones</p><h1>Citas y anotaciones</h1><p>Guarda esas frases que quieres volver a encontrar, junto a tus análisis y referencias.</p></div><div class="annotation-layout"><div id="annotations" class="annotation-list"><p class="muted">Cargando anotaciones...</p></div><form id="annotation-form" class="panel-form"><h2 id="annotation-form-title">Hacer una cita</h2><select name="tipo"><option value="CITA">Cita</option><option value="ANALISIS">Análisis</option><option value="REFERENCIA">Referencia</option></select><select name="libroId" id="annotation-book" required><option value="">Selecciona un libro</option></select><div class="form-row"><input name="capituloNumero" type="number" min="0" placeholder="Capítulo"><input name="pagina" type="number" min="0" placeholder="Página"></div><textarea name="contenido" maxlength="10000" required placeholder="Escribe aquí la cita o tu nota..."></textarea><div class="form-row"><button class="primary-button" id="annotation-submit">Guardar anotación →</button><button class="outline-button" id="annotation-cancel" type="button" hidden>Cancelar edición</button></div></form></div></section>`
   if (!isLoggedIn()) {
     document.querySelector('#annotations').innerHTML = '<div class="empty"><h3>Inicia sesión para ver tus anotaciones</h3><p>Guarda citas y notas de tus libros favoritos.</p><button class="primary-button" id="annotations-login">Iniciar sesión →</button></div>'
     document.querySelector('#annotations-login').addEventListener('click', () => showAuth('login'))
@@ -654,7 +672,7 @@ function showAuth(mode = 'login') {
   const identityFields = mode === 'register'
     ? '<input name="username" maxlength="50" autocomplete="username" required placeholder="Nick único"><input name="email" type="email" autocomplete="email" required placeholder="Correo de contacto">'
     : '<input name="username" maxlength="50" autocomplete="username" required placeholder="Tu nick">'
-  modal.innerHTML = `<div class="modal-backdrop"><div class="auth-modal"><button class="modal-close" id="close-modal" aria-label="Cerrar">×</button><img class="brand-mark" src="${iconUrl}" alt=""><p class="eyebrow">Librarium Marginalia</p><h2>${mode === 'login' ? 'Vuelve a tus lecturas' : 'Crea tu cuenta'}</h2><div class="auth-tabs"><button class="${mode === 'login' ? 'active' : ''}" data-auth="login">Iniciar sesión</button><button class="${mode === 'register' ? 'active' : ''}" data-auth="register">Registrarme</button></div><form id="auth-form">${identityFields}<input name="password" type="password" minlength="${mode === 'login' ? 1 : 15}" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" required placeholder="${mode === 'login' ? 'Tu contraseña' : 'Mínimo 15 caracteres'}"><button class="primary-button">${mode === 'login' ? 'Entrar en mi biblioteca →' : 'Crear mi cuenta →'}</button></form></div></div>`
+  modal.innerHTML = `<div class="modal-backdrop"><div class="auth-modal"><button class="modal-close" id="close-modal" aria-label="Cerrar">×</button><img class="brand-mark" src="${iconUrl}" alt=""><p class="eyebrow">LIBRARIUM</p><h2>${mode === 'login' ? 'Vuelve a tus lecturas' : 'Crea tu cuenta'}</h2><div class="auth-tabs"><button class="${mode === 'login' ? 'active' : ''}" data-auth="login">Iniciar sesión</button><button class="${mode === 'register' ? 'active' : ''}" data-auth="register">Registrarme</button></div><form id="auth-form">${identityFields}<input name="password" type="password" minlength="${mode === 'login' ? 1 : 15}" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" required placeholder="${mode === 'login' ? 'Tu contraseña' : 'Mínimo 15 caracteres'}"><button class="primary-button">${mode === 'login' ? 'Entrar en mi biblioteca →' : 'Crear mi cuenta →'}</button></form></div></div>`
   document.querySelector('#close-modal').addEventListener('click', () => { modal.hidden = true })
   document.querySelectorAll('[data-auth]').forEach((button) => button.addEventListener('click', () => showAuth(button.dataset.auth)))
   document.querySelector('#auth-form').addEventListener('submit', async (event) => {
@@ -667,13 +685,13 @@ function showAuth(mode = 'login') {
         showAuth('login')
       } else {
         const result = await request('/api/auth/login', { method: 'POST', body: JSON.stringify(data) })
-        if (!result || typeof result !== 'object' || !result.username || !result.rol) {
-          throw new Error('La API no devolvió una respuesta de inicio de sesión válida. Comprueba que el backend y el frontend estén desplegados en versiones compatibles.')
+        if (!result || typeof result !== 'object' || !result.token || !result.username || !result.rol) {
+          throw new Error('La API no devolvió un token de inicio de sesión válido. Comprueba que el backend y el frontend estén desplegados en versiones compatibles.')
         }
+        saveToken(result.token)
         sessionUser = result.username
         sessionRole = result.rol
-        // Spring Security invalidates the CSRF cookie after authentication.
-        csrfToken = null
+        sessionExpiredNoticeShown = false
         modal.hidden = true
         updateAuthButton()
         updateNav()
@@ -681,7 +699,7 @@ function showAuth(mode = 'login') {
           showToast(`¡Bienvenido administrador @${result.username}!`)
           showPage('admin')
         } else {
-          showToast(`Has entrado en Librarium como @${result.username}.`)
+          showToast(`Has entrado en LIBRARIUM como @${result.username}.`)
         }
       }
     } catch (error) { showToast(error.message) }
@@ -703,17 +721,13 @@ function updateAuthButton() {
       ? `♛ <span>${escapeHtml(username || 'Admin')} (Salir)</span>`
       : `♙ <span>${escapeHtml(username || 'Salir')}</span>`
     button.onclick = () => {
-      request('/api/auth/logout', { method: 'POST' })
-        .then(() => {
-          // Logout also clears the CSRF cookie; the next write fetches a fresh one.
-          csrfToken = null
-          clearStoredUser()
-          updateAuthButton()
-          updateNav()
-          showToast('Sesión cerrada.')
-          if (currentPage === 'admin' || currentPage === 'mi-perfil') showPage('inicio')
-        })
-        .catch(error => showToast(error.message))
+      // La API es stateless: cerrar sesión consiste en descartar el JWT del navegador.
+      clearStoredUser()
+      sessionExpiredNoticeShown = false
+      updateAuthButton()
+      updateNav()
+      showToast('Sesión cerrada.')
+      if (currentPage === 'admin' || currentPage === 'mi-perfil') showPage('inicio')
     }
   } else {
     button.innerHTML = '♙ <span>Entrar</span>'
@@ -763,7 +777,7 @@ async function renderAdmin() {
         <article class="admin-stat-card"><p>Lectores Registrados</p><h3 id="stat-users">...</h3><small>Cuentas activas</small></article>
         <article class="admin-stat-card"><p>Blogs en Comunidad</p><h3 id="stat-threads">...</h3><small>Hilos de debate</small></article>
         <article class="admin-stat-card"><p>Reseñas Publicadas</p><h3 id="stat-reviews">...</h3><small>Opiniones de lectores</small></article>
-        <article class="admin-stat-card"><p>Citas y Notas</p><h3 id="stat-annotations">...</h3><small>Marginalia guardada</small></article>
+        <article class="admin-stat-card"><p>Citas y Notas</p><h3 id="stat-annotations">...</h3><small>Anotaciones guardadas</small></article>
       </div>
 
       <div class="admin-tabs">
@@ -1066,7 +1080,7 @@ async function renderAdminTabContent() {
         <div class="section-heading" style="border:none;margin-bottom:20px;padding-bottom:0;">
           <div>
             <p class="eyebrow">Diagnóstico y Estado</p>
-            <h2 style="margin:0;font:500 24px 'Playfair Display',serif;">Información del Entorno Librarium</h2>
+            <h2 style="margin:0;font:500 24px 'Playfair Display',serif;">Información del Entorno LIBRARIUM</h2>
           </div>
         </div>
         <div class="admin-stats-grid" style="margin-top:0;">
@@ -1079,7 +1093,7 @@ async function renderAdminTabContent() {
           <p class="eyebrow">Sesión de Administrador</p>
           <p style="margin:6px 0;color:var(--soft);">Usuario autenticado: <strong>@${escapeHtml(sessionUser || 'admin')}</strong></p>
           <p style="margin:6px 0;color:var(--soft);">Origen de la API: <code>${escapeHtml(API_URL || 'Mismo origen (Producción)')}</code></p>
-          <p style="margin:6px 0;color:var(--soft);">Estrategia de Seguridad: <code>JWT en cookie HttpOnly, CSRF y BCrypt</code></p>
+          <p style="margin:6px 0;color:var(--soft);">Estrategia de Seguridad: <code>JWT Bearer en localStorage, CSRF desactivado y BCrypt</code></p>
         </div>
       </div>
     `
@@ -1097,18 +1111,19 @@ document.querySelector('#menu-button').addEventListener('click', () => {
 window.addEventListener('hashchange', () => showPage(location.hash.slice(1) || 'inicio'))
 
 async function initializeApp() {
-  const legacySessionNeedsLogin = clearLegacySession()
-  try {
-    await refreshCsrfToken()
-    const session = await request('/api/auth/session')
-    sessionUser = session.username
-    sessionRole = session.rol
-  } catch {
-    clearStoredUser()
+  clearLegacySessionMetadata()
+  if (storedToken()) {
+    try {
+      const session = await request('/api/auth/session')
+      sessionUser = session.username
+      sessionRole = session.rol
+    } catch (error) {
+      // Un 401 ya lo gestiona expireSession (limpia y abre el login).
+      if (error.status !== 401) showToast(error.message)
+    }
   }
   updateAuthButton()
   showPage(location.hash.slice(1) || 'inicio')
-  if (legacySessionNeedsLogin) showToast('Inicia sesión de nuevo para continuar con la protección de sesión actualizada.')
 }
 
 initializeApp()
