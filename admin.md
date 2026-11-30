@@ -10,7 +10,7 @@ El frontend **no ofrece ninguna opción para crear administradores**. El registr
    ```bash
    curl -s -X POST https://librarium-api.emserv.ovh/api/auth/register \
      -H 'Content-Type: application/json' \
-     -d '{"username":"admin","email":"admin@tu-dominio.example","password":"CAMBIAR_INMEDIATAMENTE"}'
+     -d '{"username":"admin","email":"admin@example.invalid","password":"<APP_INIT_ADMIN_PASSWORD>"}'
    ```
 
 3. Conéctate a la base de datos con una cuenta administrativa y cambia únicamente el rol:
@@ -18,7 +18,7 @@ El frontend **no ofrece ninguna opción para crear administradores**. El registr
    ```sql
    UPDATE usuarios
    SET rol = 'ROLE_ADMIN'
-   WHERE email = 'admin@tu-dominio.example';
+   WHERE email = 'admin@example.invalid';
    ```
 
 4. Inicia sesión otra vez para recibir un JWT con `ROLE_ADMIN`:
@@ -26,7 +26,7 @@ El frontend **no ofrece ninguna opción para crear administradores**. El registr
    ```bash
    curl -s -X POST https://librarium-api.emserv.ovh/api/auth/login \
      -H 'Content-Type: application/json' \
-     -d '{"username":"admin","password":"CAMBIAR_INMEDIATAMENTE"}'
+     -d '{"username":"admin","password":"<APP_INIT_ADMIN_PASSWORD>"}'
    ```
 
    La respuesta incluye `token`, `username` y `rol`. Para las llamadas protegidas, envía ese token:
@@ -36,7 +36,7 @@ El frontend **no ofrece ninguna opción para crear administradores**. El registr
      -H "Authorization: Bearer <token>"
    ```
 
-5. El JWT caduca a las 24 horas por defecto (`LIBRARIUM_JWT_EXPIRATION_MS`). Al caducar, el frontend borra el token y pide iniciar sesión de nuevo.
+5. El JWT caduca a las 24 horas por defecto (`JWT_EXPIRATION`). Al caducar, el frontend borra el token y pide iniciar sesión de nuevo.
 
 La contraseña se guarda mediante BCrypt durante el registro. No se debe insertar una contraseña plana directamente en SQL ni publicar credenciales. Protege el acceso a MySQL y utiliza una contraseña larga y única.
 

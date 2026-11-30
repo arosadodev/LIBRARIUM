@@ -39,3 +39,13 @@ build/
 
 # Material privado de despliegue (no publicar en GitHub)
 /deploy/
+
+# Secretos, certificados, logs y temporales
+*.pem
+*.key
+*.p12
+*.jks
+*.log
+logs/
+tmp/
+.cache/

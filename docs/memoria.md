@@ -477,7 +477,7 @@ La decisión de separar la API del cliente permite incorporar nuevos consumidore
 
 - **Contrato estable:** OpenAPI/Swagger documenta endpoints, DTO, códigos de error y esquema de seguridad. Cualquier cliente puede generar su capa de acceso a partir del contrato.
 - **Autenticación homogénea:** todos los clientes usan el mismo login y el mismo JWT Bearer. En móvil se recomienda guardar el token en el almacén seguro del sistema (Keychain en iOS, Keystore en Android); en un cliente de administración, en memoria o en almacenamiento de sesión.
-- **CORS y despliegue:** la SPA está limitada por CORS a los orígenes configurados. Una app móvil nativa no está sujeta a CORS, pero debe proteger el token y usar HTTPS; si se añade otro cliente web, se incorpora su origen a `LIBRARIUM_CORS_ALLOWED_ORIGINS`.
+- **CORS y despliegue:** la SPA está limitada por CORS a los orígenes configurados. Una app móvil nativa no está sujeta a CORS, pero debe proteger el token y usar HTTPS; si se añade otro cliente web, se incorpora su origen a `CORS_ALLOWED_ORIGINS`.
 - **Paginación y filtros:** el foro ya pagina respuestas; para móvil conviene paginar catálogo, reseñas y perfiles. El contrato actual permite añadir parámetros sin romper a los clientes existentes.
 - **Versionado:** los endpoints viven bajo `/api`; si en el futuro hay cambios incompatibles, se puede introducir `/api/v1` y mantener una transición controlada.
 
@@ -520,9 +520,9 @@ La arquitectura de clientes se apoya en tres principios: **una sola fuente de ve
 
 - Firma **HS256 explícita** con una clave Base64 de al menos 32 bytes. La firma explícita evita que una clave de 384 o 512 bits haga que JJWT elija HS384/HS512 mientras Nimbus valida HS256.
 - Emisor `librarium-api`, validado con `JwtValidators.createDefaultWithIssuer`.
-- Caducidad configurable con `librarium.jwt.expiration-ms` (24 horas por defecto).
+- Caducidad configurable con `jwt.expiration` (24 horas por defecto).
 - El `sub` es el nick y el claim `roles` contiene `ROLE_USER` o `ROLE_ADMIN`.
-- La clave se lee de `LIBRARIUM_JWT_SECRET`; no se versiona y debe permanecer estable entre reinicios.
+- La clave se lee de `JWT_SECRET`; no se versiona y debe permanecer estable entre reinicios.
 
 **Autorización.**
 
@@ -552,7 +552,7 @@ Como mejora futura se propone volver a cookie `HttpOnly` + CSRF bien sincronizad
 
 **Otros controles.**
 
-- CORS restringido por `LIBRARIUM_CORS_ALLOWED_ORIGINS`; se permite `Authorization` y no se permiten credenciales.
+- CORS restringido por `CORS_ALLOWED_ORIGINS`; se permite `Authorization` y no se permiten credenciales.
 - Validación de entrada con Jakarta Bean Validation y mensajes en español.
 - Errores de seguridad en JSON, sin trazas internas.
 - Secretos en `.env` (ignorado por Git) y permisos restringidos en el servidor.
@@ -644,11 +644,11 @@ El script crea `librarium_db` y las ocho tablas. En desarrollo, Hibernate puede 
 **Variables de entorno:**
 
 ```bash
-export LIBRARIUM_JWT_SECRET="$(openssl rand -base64 48)"
-export LIBRARIUM_JWT_EXPIRATION_MS=86400000
-export SPRING_DATASOURCE_URL="jdbc:mysql://localhost:3308/librarium_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
-export SPRING_DATASOURCE_USERNAME="librarium"
-export SPRING_DATASOURCE_PASSWORD="tu_contrasena"
+export JWT_SECRET="$(openssl rand -base64 48)"
+export JWT_EXPIRATION=86400000
+export DB_URL="jdbc:mysql://localhost:3308/librarium_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
+export DB_USERNAME="librarium"
+export DB_PASSWORD="tu_contrasena"
 ```
 
 **Backend:**
@@ -700,7 +700,7 @@ curl -s http://localhost:8080/api/usuarios/me \
 - `401` en una ruta protegida: falta el token, ha caducado o la clave JWT cambió entre reinicios.
 - `403` en una operación: el token es válido, pero la cuenta no es propietaria ni administradora.
 - `405` en login/registro: el proxy no está entregando `POST` al backend o se está usando un frontend antiguo con URL relativa.
-- `CORS error`: el origen del frontend no está en `LIBRARIUM_CORS_ALLOWED_ORIGINS` o falta `Authorization` en las cabeceras permitidas.
+- `CORS error`: el origen del frontend no está en `CORS_ALLOWED_ORIGINS` o falta `Authorization` en las cabeceras permitidas.
 - Error de validación de Hibernate en producción: el esquema no coincide con las entidades; revisa el script y aplica la migración correspondiente.
 
 ---

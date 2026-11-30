@@ -21,7 +21,7 @@ Para publicar como sitio estático:
 VITE_API_URL=https://librarium-api.emserv.ovh npm run build
 ```
 
-Sube la carpeta `dist/` a `https://librarium.emserv.ovh` o reconstruye la imagen Docker. En el despliegue Docker recomendado, configura `VITE_API_URL` en `.env` y usa Compose desde la raíz del proyecto. Si cambias el dominio de la API, actualiza también `connect-src` en `frontend/nginx.conf` y el origen permitido en `LIBRARIUM_CORS_ALLOWED_ORIGINS`.
+Sube la carpeta `dist/` a `https://librarium.emserv.ovh` o reconstruye la imagen Docker. En el despliegue Docker recomendado, configura `VITE_API_URL` en `.env` y usa Compose desde la raíz del proyecto. Si cambias el dominio de la API, actualiza también `connect-src` en `frontend/nginx.conf` y el origen permitido en `CORS_ALLOWED_ORIGINS`.
 
 El frontend Docker escucha en el puerto 8080 del contenedor (publicado como `127.0.0.1:8082` por Compose). El proxy HTTPS debe enviar el dominio del frontend a ese puerto. La API se publica localmente en `127.0.0.1:8081`; no expongas directamente el puerto de MySQL.
 

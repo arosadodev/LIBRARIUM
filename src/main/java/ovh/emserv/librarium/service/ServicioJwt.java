@@ -28,8 +28,8 @@ public class ServicioJwt {
     private final SecretKey claveSecreta;
     private final long tiempoExpiracionMs;
 
-    public ServicioJwt(@Value("${librarium.jwt.secret}") String secretoBase64,
-                       @Value("${librarium.jwt.expiration-ms:86400000}") long tiempoExpiracionMs) {
+    public ServicioJwt(@Value("${jwt.secret}") String secretoBase64,
+                       @Value("${jwt.expiration:86400000}") long tiempoExpiracionMs) {
         try {
             byte[] secreto = Base64.getDecoder().decode(secretoBase64);
             if (secreto.length < 32) {
@@ -37,10 +37,10 @@ public class ServicioJwt {
             }
             this.claveSecreta = new SecretKeySpec(secreto, "HmacSHA256");
         } catch (IllegalArgumentException exception) {
-            throw new IllegalStateException("La propiedad librarium.jwt.secret no contiene una clave Base64 válida", exception);
+            throw new IllegalStateException("La propiedad jwt.secret no contiene una clave Base64 válida", exception);
         }
         if (tiempoExpiracionMs <= 0) {
-            throw new IllegalArgumentException("La propiedad librarium.jwt.expiration-ms debe ser mayor que cero");
+            throw new IllegalArgumentException("La propiedad jwt.expiration debe ser mayor que cero");
         }
         this.tiempoExpiracionMs = tiempoExpiracionMs;
     }

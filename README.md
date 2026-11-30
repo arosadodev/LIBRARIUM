@@ -18,9 +18,9 @@ LIBRARIUM es una plataforma web de gestión literaria: catálogo de libros integ
 - El proyecto se compila con Maven Wrapper (`./mvnw test`).
 - La base de datos objetivo es MySQL 8.4 sobre `localhost:3308`, con un esquema relacional de ocho tablas: `usuarios`, `libros`, `autores`, `libros_autores`, `resenas`, `anotaciones_guias`, `foro_hilos` y `foro_respuestas`.
 - La autenticación es **stateless con JWT**: `POST /api/auth/login` devuelve el token en el cuerpo y el cliente lo envía en `Authorization: Bearer <token>`. Las contraseñas se guardan con BCrypt y la autorización se basa en `ROLE_USER` y `ROLE_ADMIN`.
-- El JWT caduca a las 24 horas por defecto. La caducidad se configura con `librarium.jwt.expiration-ms` (`LIBRARIUM_JWT_EXPIRATION_MS`).
+- El JWT caduca a las 24 horas por defecto. La caducidad se configura con `jwt.expiration` (`JWT_EXPIRATION`).
 - Como no se usan cookies de autenticación ni sesión HTTP, **CSRF está desactivado**: no hay credenciales ambientales que un tercer origen pueda reutilizar. El token se guarda en `localStorage`; esta decisión prioriza la simplicidad y la paridad con el proyecto de referencia, a cambio de que un XSS podría leerlo. La CSP de Nginx y la ausencia de scripts de terceros reducen ese riesgo (ver «Seguridad»).
-- La clave de firma se carga desde la propiedad obligatoria `librarium.jwt.secret` (o variable de entorno `LIBRARIUM_JWT_SECRET`). Nunca se almacena en el repositorio.
+- La clave de firma se carga desde la propiedad obligatoria `jwt.secret` (o variable de entorno `JWT_SECRET`). Nunca se almacena en el repositorio.
 - En producción, la clave de firma debe persistir en el archivo de secretos protegido del servidor (o en el `.env` privado de Compose) y mantenerse igual entre reinicios y despliegues.
 - Frontend y API se despliegan por separado: frontend en `librarium.emserv.ovh`, API en `librarium-api.emserv.ovh`. CORS solo permite el origen del frontend.
 - Se integra con la API pública de Open Library para buscar libros e importar datos mínimos al catálogo local (`open_library_key`, título, ISBN, autores y año).
@@ -86,14 +86,14 @@ La colección completa, con parámetros y códigos de respuesta, está en Swagge
 - **Autorización:** reglas de ruta en `ConfiguracionSeguridad` y comprobación de propiedad en los servicios (reseñas, anotaciones, hilos y respuestas). Un usuario solo edita o borra lo suyo; `ROLE_ADMIN` puede moderar.
 - **CSRF:** desactivado porque la API no usa cookies de sesión. El token va en una cabecera explícita, no en una credencial ambiental.
 - **Almacenamiento del token:** `localStorage` (`librarium_token`). Es una decisión consciente alineada con el proyecto de referencia; el riesgo de XSS se mitiga con CSP estricta, sin scripts de terceros y con caducidad de 24 h. Para un endurecimiento futuro: cookies `HttpOnly` + CSRF o tokens de acceso de corta duración con refresh rotatorio.
-- **CORS:** solo los orígenes configurados en `LIBRARIUM_CORS_ALLOWED_ORIGINS`; se permite la cabecera `Authorization` y no se permiten credenciales.
-- **Secretos:** `LIBRARIUM_JWT_SECRET` y credenciales MySQL viven en `.env` (ignorado por Git) o en el gestor de secretos del servidor.
+- **CORS:** solo los orígenes configurados en `CORS_ALLOWED_ORIGINS`; se permite la cabecera `Authorization` y no se permiten credenciales.
+- **Secretos:** `JWT_SECRET` y credenciales MySQL viven en `.env` (ignorado por Git) o en el gestor de secretos del servidor.
 
 ## Requisitos de ejecución
 
 - Java 25.
 - Docker o MySQL 8.x / 9.x local disponible en el puerto `3308`.
-- Clave de firma JWT en Base64 de al menos 32 bytes (`LIBRARIUM_JWT_SECRET`).
+- Clave de firma JWT en Base64 de al menos 32 bytes (`JWT_SECRET`).
 
 ## Puesta en marcha
 
@@ -102,11 +102,14 @@ La colección completa, con parámetros y códigos de respuesta, está en Swagge
 3. Configurar la clave JWT, la caducidad y las credenciales de MySQL mediante variables de entorno antes de iniciar:
 
    ```bash
-   export LIBRARIUM_JWT_SECRET="$(openssl rand -base64 48)"
-   export LIBRARIUM_JWT_EXPIRATION_MS=86400000
-   export SPRING_DATASOURCE_USERNAME="tu_usuario_mysql"
-   export SPRING_DATASOURCE_PASSWORD="tu_contrasena_mysql"
+   export JWT_SECRET="$(openssl rand -base64 48)"
+   export JWT_EXPIRATION=86400000
+   export DB_URL="jdbc:mysql://localhost:3308/librarium_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
+   export DB_USERNAME="tu_usuario_mysql"
+   export DB_PASSWORD="tu_contrasena_mysql"
    ```
+
+   La plantilla completa, con las variables de los usuarios iniciales, está en `.env.example`. No copies valores reales al README ni a Git.
 
 4. Arrancar la API con `./mvnw spring-boot:run` (puerto `8080`, salvo que se modifique `server.port`).
 5. Arrancar el frontend con `cd frontend && npm install && npm run dev` y abrir la URL de Vite (normalmente `http://localhost:5173`).
@@ -133,7 +136,7 @@ El proxy HTTPS del servidor debe enrutar `librarium.emserv.ovh` a `127.0.0.1:808
 
 Si el navegador recibe `405 Method Not Allowed` en `/api/auth/login` o `/api/auth/register`, verifica primero el destino del vhost `librarium-api.emserv.ovh`, el método reenviado por el proxy y que frontend y API se hayan reconstruido desde la misma versión del repositorio. El backend actual implementa ambos endpoints como `POST`.
 
-Si una petición protegida devuelve `401`, el token no se ha enviado, ha caducado o la firma no coincide. Comprueba que el cliente envía `Authorization: Bearer <token>`, que `LIBRARIUM_JWT_SECRET` no ha cambiado entre reinicios y que el reloj del servidor está sincronizado. El frontend borra el token, abre el login y muestra un aviso cuando recibe un `401`; un `403` significa que el token es válido pero la cuenta no tiene permiso, y no debe provocar el cierre de sesión.
+Si una petición protegida devuelve `401`, el token no se ha enviado, ha caducado o la firma no coincide. Comprueba que el cliente envía `Authorization: Bearer <token>`, que `JWT_SECRET` no ha cambiado entre reinicios y que el reloj del servidor está sincronizado. El frontend borra el token, abre el login y muestra un aviso cuando recibe un `401`; un `403` significa que el token es válido pero la cuenta no tiene permiso, y no debe provocar el cierre de sesión.
 
 `mysql` debe ser el nombre o alias de red del contenedor MySQL. No se debe copiar `.env` dentro de la imagen ni publicar secretos en el repositorio.
 
