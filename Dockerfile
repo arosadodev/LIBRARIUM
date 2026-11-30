@@ -12,7 +12,7 @@ FROM docker.io/library/eclipse-temurin:25-jre
 
 WORKDIR /app
 
-COPY --from=build /workspace/target/LIBRARIUM-0.0.1-SNAPSHOT.jar app.jar
+COPY --from=build /workspace/target/librarium-0.0.1-SNAPSHOT.jar app.jar
 
 RUN apt-get update \
     && apt-get install --no-install-recommends -y curl \

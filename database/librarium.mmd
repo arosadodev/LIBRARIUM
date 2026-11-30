@@ -45,18 +45,18 @@ erDiagram
         BIGINT usuario_id FK
         INT capitulo_numero
         INT pagina
-        ENUM tipo "CITA | RESUMEN | REFLEXION | OTRO"
+        ENUM tipo "CITA | ANALISIS | REFERENCIA"
         TEXT contenido "NOT NULL"
-        DATETIME fecha_creacion
+        DATETIME fecha_registro
     }
 
     foro_hilos {
         BIGINT id PK
         BIGINT libro_id FK
         BIGINT usuario_id FK
-        VARCHAR(255) titulo_hilo "NOT NULL"
+        VARCHAR(200) titulo_hilo "NOT NULL"
         TEXT contenido_inicial "NOT NULL"
-        DATETIME fecha_creacion
+        DATETIME fecha_registro
     }
 
     foro_respuestas {
@@ -64,7 +64,7 @@ erDiagram
         BIGINT hilo_id FK
         BIGINT usuario_id FK
         TEXT contenido "NOT NULL"
-        DATETIME fecha_creacion
+        DATETIME fecha_registro
     }
 
 %% Relaciones

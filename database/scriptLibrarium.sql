@@ -64,9 +64,9 @@ CREATE TABLE anotaciones_guias
     usuario_id       BIGINT NOT NULL,
     capitulo_numero  INT,
     pagina           INT,
-    tipo             ENUM ('CITA', 'RESUMEN', 'REFLEXION', 'OTRO') default 'OTRO',
+    tipo             ENUM ('CITA', 'ANALISIS', 'REFERENCIA') default 'CITA',
     contenido        TEXT   NOT NULL,
-    fecha_creacion   DATETIME                                      default CURRENT_TIMESTAMP,
+    fecha_registro   DATETIME                                      default CURRENT_TIMESTAMP,
     FOREIGN KEY (libro_id) REFERENCES libros (id) ON DELETE CASCADE,
     FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE
 );
@@ -76,9 +76,9 @@ CREATE TABLE foro_hilos
     id                BIGINT AUTO_INCREMENT PRIMARY KEY,
     libro_id          BIGINT       NOT NULL,
     usuario_id        BIGINT       NOT NULL,
-    titulo_hilo       VARCHAR(255) NOT NULL,
+    titulo_hilo       VARCHAR(200) NOT NULL,
     contenido_inicial TEXT         NOT NULL,
-    fecha_creacion    DATETIME default CURRENT_TIMESTAMP,
+    fecha_registro    DATETIME default CURRENT_TIMESTAMP,
     FOREIGN KEY (libro_id) REFERENCES libros (id) ON DELETE CASCADE,
     FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE
 );
@@ -89,7 +89,7 @@ CREATE TABLE foro_respuestas
     hilo_id        BIGINT NOT NULL,
     usuario_id     BIGINT NOT NULL,
     contenido      TEXT   NOT NULL,
-    fecha_creacion DATETIME default CURRENT_TIMESTAMP,
+    fecha_registro DATETIME default CURRENT_TIMESTAMP,
     FOREIGN KEY (hilo_id) REFERENCES foro_hilos (id) ON DELETE CASCADE,
     FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE
 );

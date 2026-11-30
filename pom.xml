@@ -9,10 +9,10 @@
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>ovh.emserv</groupId>
-    <artifactId>LIBRARIUM</artifactId>
+    <artifactId>librarium</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>LIBRRARIUM</name>
-    <description>LIBRRARIUM</description>
+    <name>LIBRARIUM</name>
+    <description>LIBRARIUM</description>
     <url/>
     <licenses>
         <license/>
