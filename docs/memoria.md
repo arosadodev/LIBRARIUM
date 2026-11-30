@@ -96,7 +96,7 @@ La decisión de usar una SPA ligera y una API stateless no es casual: reduce el 
 
 | Código | Descripción | Prioridad |
 |---|---|---|
-| RF01 | El visitante puede registrarse con un nick único, un email único y una contraseña de al menos 15 caracteres. | Alta |
+| RF01 | El visitante puede registrarse con un nick único, un email único y una contraseña de al menos 7 caracteres. | Alta |
 | RF02 | El usuario puede iniciar sesión con su nick y contraseña; la API devuelve un JWT con su rol. | Alta |
 | RF03 | El cliente restaura la sesión al recargar si el token sigue siendo válido y la cierra al caducar o al pulsar «Salir». | Alta |
 | RF04 | El usuario puede consultar y editar su perfil (nick y biografía). | Alta |
@@ -561,7 +561,7 @@ Como mejora futura se propone volver a cookie `HttpOnly` + CSRF bien sincronizad
 
 ### 4.3. Pruebas unitarias y de integración
 
-La suite se ejecuta con `./mvnw test` sobre H2 en modo MySQL. Resultado de la última ejecución (30/11/2026): **27 pruebas, 0 fallos, 0 errores, 0 omitidas**.
+La suite se ejecuta con `./mvnw test` sobre H2 en modo MySQL. Resultado de la última ejecución (30/11/2026): **31 pruebas, 0 fallos, 0 errores, 0 omitidas**.
 
 | Código | Qué se prueba | Resultado esperado | Resultado obtenido |
 |---|---|---|---|
@@ -582,6 +582,10 @@ La suite se ejecuta con `./mvnw test` sobre H2 en modo MySQL. Resultado de la ú
 | P15 | `ManejoErrores` devuelve 403 con el mismo formato | JSON estándar | Correcto |
 | P16 | `ManejoErrores` devuelve 404 con el mismo formato | JSON estándar | Correcto |
 | P17 | `ManejoErrores` devuelve 400 con el mismo formato | JSON estándar | Correcto |
+| P18 | `DatosIniciales` crea admin y usuario con roles correctos | Dos cuentas BCrypt | Correcto |
+| P19 | `DatosIniciales` no sobrescribe una cuenta existente | Sin `save` | Correcto |
+| P20 | `DatosIniciales` omite si faltan variables | Sin interacciones | Correcto |
+| P21 | `DatosIniciales` omite una contraseña de menos de 7 caracteres | Sin interacciones | Correcto |
 
 **Pruebas manuales y de interfaz:**
 
@@ -622,7 +626,7 @@ La suite se ejecuta con `./mvnw test` sobre H2 en modo MySQL. Resultado de la ú
 
 ### 5.2. Manual de usuario
 
-1. **Registro:** pulsa «Entrar» y luego «Registrarme». Introduce un nick único (3-50 caracteres), un email válido y una contraseña de al menos 15 caracteres. Al crear la cuenta, vuelve a iniciar sesión.
+1. **Registro:** pulsa «Entrar» y luego «Registrarme». Introduce un nick único (3-50 caracteres), un email válido y una contraseña de al menos 7 caracteres. Al crear la cuenta, vuelve a iniciar sesión.
 2. **Inicio de sesión:** introduce nick y contraseña. La sesión se restaura al recargar mientras el token sea válido. El botón superior muestra el nick y permite cerrar sesión.
 3. **Catálogo:** en «Libros» puedes buscar por título, autor o ISBN. Si la obra no está, usa «Buscar fuera» para consultar Open Library y «Añadir a la biblioteca» para importarla (requiere sesión).
 4. **Ficha del libro:** consulta portada, sinopsis, autor, año y reseñas. Si has iniciado sesión, puedes publicar una reseña con puntuación y comentario; el propietario o un administrador pueden borrarla.
@@ -740,7 +744,7 @@ curl -s http://localhost:8080/api/usuarios/me \
 
 LIBRARIUM cubre el ciclo completo de una aplicación web real: modelo de datos, API REST, seguridad, cliente SPA, integración externa, pruebas, contenedores y documentación. El resultado es una base funcional y comprensible, con una separación clara de responsabilidades y una API que puede ser consumida por otros clientes.
 
-Los puntos fuertes son la arquitectura desacoplada, la documentación OpenAPI, la autorización por rol y propiedad, la validación centralizada de errores y la experiencia de usuario coherente. La suite de 27 pruebas y el build del frontend permiten detectar regresiones básicas.
+Los puntos fuertes son la arquitectura desacoplada, la documentación OpenAPI, la autorización por rol y propiedad, la validación centralizada de errores y la experiencia de usuario coherente. La suite de 31 pruebas y el build del frontend permiten detectar regresiones básicas.
 
 Las limitaciones principales son la ausencia de verificación de email y recuperación de contraseña, la falta de revocación de tokens, el almacenamiento del JWT en `localStorage`, la ausencia de migraciones versionadas y la falta de pruebas E2E y de una auditoría formal de accesibilidad. Todas ellas están identificadas y priorizadas en el apartado 6.
 
@@ -756,7 +760,7 @@ Las limitaciones principales son la ausencia de verificación de email y recuper
 | SPA responsive sin framework | Sí | HTML/CSS/JS, Vite, Nginx; breakpoints 980/620. |
 | Integración con Open Library | Sí | Búsqueda e importación; fallback de portadas. |
 | Docker y despliegue separado | Sí | `Dockerfile`, `frontend/Dockerfile`, `docker-compose.prod.yml`. |
-| Pruebas automatizadas | Parcial | 27 pruebas backend; faltan E2E y pruebas de carga. |
+| Pruebas automatizadas | Parcial | 31 pruebas backend; faltan E2E y pruebas de carga. |
 | Verificación de email / recuperación de contraseña | No | Pendiente en la hoja de ruta. |
 | Revocación de JWT / refresh tokens | No | Pendiente; se documenta el riesgo. |
 | Eliminación/exportación de cuenta (RGPD) | Parcial | El usuario puede borrar contenido; la cuenta completa requiere solicitud. |
@@ -778,7 +782,7 @@ Las limitaciones principales son la ausencia de verificación de email y recuper
 
 | Herramienta | Uso | Parte del proyecto | Revisión / adaptación realizada |
 |---|---|---|---|
-| DeepSeek Harness (agente integrado en IntelliJ IDEA mediante `dsh-idea`) | Análisis del repositorio, diagnóstico del flujo CSRF, propuesta y aplicación de cambios, generación de pruebas y redacción de documentación técnica. | Seguridad y autenticación, branding LIBRARIUM, `docs/memoria.md`, README y pruebas. | El autor revisó cada cambio, ejecutó `./mvnw test` (27 pruebas) y `npm run build`, y contrastó el comportamiento con las pruebas de integración de la API. Las decisiones de producto y la redacción final fueron validadas por el autor. |
+| DeepSeek Harness (agente integrado en IntelliJ IDEA mediante `dsh-idea`) | Análisis del repositorio, diagnóstico del flujo CSRF, propuesta y aplicación de cambios, generación de pruebas y redacción de documentación técnica. | Seguridad y autenticación, branding LIBRARIUM, `docs/memoria.md`, README y pruebas. | El autor revisó cada cambio, ejecutó `./mvnw test` (31 pruebas) y `npm run build`, y contrastó el comportamiento con las pruebas de integración de la API. Las decisiones de producto y la redacción final fueron validadas por el autor. |
 
 No se han usado generadores de imágenes para el logotipo: se reutiliza el recurso SVG incluido en el repositorio. Las herramientas de IA se emplearon como asistencia; la responsabilidad sobre el código, los datos y la documentación es del autor.
 

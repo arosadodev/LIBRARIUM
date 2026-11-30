@@ -21,7 +21,7 @@ public record RegistroPeticion(
         String email,
 
         @NotBlank(message = "La contraseña es obligatoria")
-        @Size(min = 15, message = "La contraseña debe tener al menos 15 caracteres")
+        @Size(min = 7, message = "La contraseña debe tener al menos 7 caracteres")
         String password
 ) {
 }
