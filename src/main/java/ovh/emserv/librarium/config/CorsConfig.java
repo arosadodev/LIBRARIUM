@@ -1,15 +1,18 @@
 package ovh.emserv.librarium.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-import org.springframework.beans.factory.annotation.Value;
 
 import java.util.Arrays;
 
 /**
- * @author mit
- * @date 9/11/26 10:02
+ * CORS para la SPA y para posibles clientes REST.
+ *
+ * <p>El JWT viaja en la cabecera Authorization, así que no se permiten
+ * credenciales ambientales (cookies). Solo los orígenes configurados pueden
+ * leer la respuesta.</p>
  */
 @Configuration
 public class CorsConfig implements WebMvcConfigurer {
@@ -24,8 +27,8 @@ public class CorsConfig implements WebMvcConfigurer {
                         .filter(origin -> !origin.isBlank())
                         .toArray(String[]::new))
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                .allowedHeaders("Content-Type", "X-XSRF-TOKEN")
-                .allowCredentials(true)
+                .allowedHeaders("Content-Type", "Authorization", "Accept")
+                .allowCredentials(false)
                 .maxAge(3600);
     }
 }

@@ -1,10 +1,11 @@
 package ovh.emserv.librarium.service;
 
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
-import org.springframework.beans.factory.annotation.Value;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -13,16 +14,22 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * @author mit
- * @date 9/11/26 20:15
+ * Emisión de los JWT de LIBRARIUM.
+ *
+ * <p>El token se firma siempre con HS256 para que coincida con el
+ * {@code NimbusJwtDecoder} de Spring Security, independientemente de que la
+ * clave tenga 256, 384 o 512 bits. El emisor y la caducidad se validan en
+ * {@code ConfiguracionSeguridad}.</p>
  */
 @Service
 public class ServicioJwt {
 
-    private static final long TIEMPO_EXPIRACION_MS = 86400000;
+    public static final String EMISOR = "librarium-api";
     private final SecretKey claveSecreta;
+    private final long tiempoExpiracionMs;
 
-    public ServicioJwt(@Value("${librarium.jwt.secret}") String secretoBase64) {
+    public ServicioJwt(@Value("${librarium.jwt.secret}") String secretoBase64,
+                       @Value("${librarium.jwt.expiration-ms:86400000}") long tiempoExpiracionMs) {
         try {
             byte[] secreto = Base64.getDecoder().decode(secretoBase64);
             if (secreto.length < 32) {
@@ -32,18 +39,24 @@ public class ServicioJwt {
         } catch (IllegalArgumentException exception) {
             throw new IllegalStateException("La propiedad librarium.jwt.secret no contiene una clave Base64 válida", exception);
         }
+        if (tiempoExpiracionMs <= 0) {
+            throw new IllegalArgumentException("La propiedad librarium.jwt.expiration-ms debe ser mayor que cero");
+        }
+        this.tiempoExpiracionMs = tiempoExpiracionMs;
     }
 
     public String generarToken(Authentication credencialesValidadas) {
-        // Obtenemos los roles (ej. ["ROLE_USER"])
-        List<String> roles = credencialesValidadas.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
+        List<String> roles = credencialesValidadas.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .toList();
 
-        return Jwts.builder().setSubject(credencialesValidadas.getName()) // El nick del usuario
-                .setIssuer("librarium-api") // Emisor del token
-                .setIssuedAt(new Date()) // Fecha de creación
-                .setExpiration(new Date(System.currentTimeMillis() + TIEMPO_EXPIRACION_MS)) // Fecha límite
-                .claim("roles", roles) // Guardamos los roles como información extra
-                .signWith(claveSecreta) // Firmamos
+        return Jwts.builder()
+                .setSubject(credencialesValidadas.getName())
+                .setIssuer(EMISOR)
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + tiempoExpiracionMs))
+                .claim("roles", roles)
+                .signWith(claveSecreta, SignatureAlgorithm.HS256)
                 .compact();
     }
 
@@ -51,8 +64,7 @@ public class ServicioJwt {
         return claveSecreta;
     }
 
-    public long getTiempoExpiracionSegundos() {
-        return TIEMPO_EXPIRACION_MS / 1000;
+    public long getTiempoExpiracionMs() {
+        return tiempoExpiracionMs;
     }
-
 }

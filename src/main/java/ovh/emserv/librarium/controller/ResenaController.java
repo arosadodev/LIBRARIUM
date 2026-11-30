@@ -24,10 +24,10 @@ public class ResenaController {
 
     @PostMapping
     public ResponseEntity<ResenaRespuestaDTO> crearResena(@Valid @RequestBody ResenaDTO dto, Authentication autenticacion) {
-        // authentication.getName() extrae el email del usuario desde el JWT validado
-        String emailUsuarioLogueado = autenticacion.getName();
+        // authentication.getName() es el nick del usuario, que es el "sub" del JWT validado.
+        String usernameUsuarioLogueado = autenticacion.getName();
 
-        ResenaRespuestaDTO nuevaResena = resenaService.crearResenaSegura(dto, emailUsuarioLogueado);
+        ResenaRespuestaDTO nuevaResena = resenaService.crearResenaSegura(dto, usernameUsuarioLogueado);
         return ResponseEntity.ok(nuevaResena);
     }
 

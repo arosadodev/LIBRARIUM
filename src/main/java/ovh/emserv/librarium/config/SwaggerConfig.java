@@ -6,12 +6,11 @@ import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * @author mit
- * @date 10/11/26 12:02
- */
 @Configuration
-@OpenAPIDefinition(info = @Info(title = "Librarium Marginalia API", version = "v1", description = "API REST para el proyecto Librarium"))
+@OpenAPIDefinition(info = @Info(
+        title = "LIBRARIUM API",
+        version = "v1",
+        description = "API REST de LIBRARIUM: catálogo, reseñas, anotaciones y foro comunitario"))
 @SecurityScheme(
         name = "BearerAuth",
         type = SecuritySchemeType.HTTP,
@@ -19,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
         scheme = "bearer"
 )
 public class SwaggerConfig {
-    // Para proteger un endpoint en Swagger, simplemente añade la anotación:
+    // Para proteger un endpoint en Swagger, añade:
     // @SecurityRequirement(name = "BearerAuth")
-    // encima del método de tu controlador.
+    // encima del método del controlador.
 }
